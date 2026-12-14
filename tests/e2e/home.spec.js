@@ -12,5 +12,5 @@ test("adding 2 and 3 shows 5", async ({ page }) => {
   await page.fill("#a", "2");
   await page.fill("#b", "3");
   await page.click("#add");
-  await expect(page.locator("#result")).toHaveText("Result: 6");
+  await expect(page.locator("#result")).toHaveText("Result: 5");
 });
