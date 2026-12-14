@@ -1,0 +1,46 @@
+# STAGE 1: feature branch -> dev
+# Starts when you push to any branch named feature/...
+#   Job "gate":     runs the same gate as your local commit (static checks + unit tests).
+#   Job "auto-pr":  if the gate passed AND the BOT_TOKEN secret exists,
+#                   opens a PR feature/... -> dev and merges it.
+#                   No BOT_TOKEN? It skips, and you create/merge the PR in the browser yourself.
+name: "1 - Feature to dev"
+
+on:
+  push:
+    branches: ["feature/**"]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Gate (static checks + unit tests)
+        run: npm run gate
+
+  auto-pr:
+    needs: gate                     # only runs if the gate passed
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_TOKEN }}   # BOT_TOKEN, not GITHUB_TOKEN, so the merge starts stage 2
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - name: Skip if BOT_TOKEN is not set (manual mode)
+        if: env.GH_TOKEN == ''
+        run: echo "::notice::BOT_TOKEN not set. Create and merge the PR to dev in the browser."
+      - name: Open PR to dev (if not already open)
+        if: env.GH_TOKEN != ''
+        run: |
+          gh pr view "$BRANCH" --json number >/dev/null 2>&1 \
+            || gh pr create --base dev --head "$BRANCH" \
+                 --title "Auto: $BRANCH -> dev" \
+                 --body "Opened automatically after the gate passed."
+      - name: Merge PR into dev
+        if: env.GH_TOKEN != ''
+        run: gh pr merge "$BRANCH" --squash --delete-branch

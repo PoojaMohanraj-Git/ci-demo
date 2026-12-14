@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs before every commit (also from TortoiseGit).
+# Switched on by `npm install` (the "prepare" script in package.json).
+echo "pre-commit: running gate..."
+node scripts/gate.mjs || {
+  echo ""
+  echo "pre-commit: gate failed, commit cancelled. Fix the problem and commit again."
+  exit 1
+}

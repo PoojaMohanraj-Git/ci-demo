@@ -1,0 +1,93 @@
+# STAGE 2: test dev, then promote dev -> main
+# Starts when:
+#   - something is merged into dev (a "push" to dev), or
+#   - a PR into dev or main is opened/updated (so you see the checks on the PR page).
+#   Job "tests":       unit tests + Playwright UI tests.
+#   Job "report":      if tests failed after a merge to dev, opens a GitHub Issue. Nothing goes live.
+#   Job "promote":     if tests passed after a merge to dev AND BOT_TOKEN exists,
+#                      opens a PR dev -> main and merges it (that starts stage 3).
+name: "2 - Dev checks"
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Unit tests (Vitest)
+        run: npm run test:unit
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: UI tests (Playwright)
+        run: npm run test:e2e
+        env:
+          CI: "true"
+      - name: Save Playwright report (screenshots, traces)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  report:
+    needs: tests
+    if: failure() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Open an Issue with the failure details
+        run: |
+          gh issue create \
+            --title "Deploy blocked: tests failed on dev (${GITHUB_SHA::7})" \
+            --body "Tests failed after a merge into **dev**, so nothing was sent to main or live.
+
+          - Commit: ${{ github.sha }}
+          - Pushed by: ${{ github.actor }}
+          - Run logs and the Playwright report (screenshots): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Fix the problem on a new feature branch and push again."
+
+  promote:
+    needs: tests
+    if: success() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Skip if BOT_TOKEN is not set (manual mode)
+        if: env.GH_TOKEN == ''
+        run: echo "::notice::BOT_TOKEN not set. Create and merge the PR dev -> main in the browser."
+      - name: Open PR dev -> main (if not already open)
+        if: env.GH_TOKEN != ''
+        run: |
+          if gh pr view dev --json number >/dev/null 2>&1; then
+            echo "PR already open."
+          elif ! gh pr create --base main --head dev \
+                 --title "Auto: promote dev -> main" \
+                 --body "Opened automatically after dev passed all tests."; then
+            echo "::notice::Nothing to promote (dev and main are the same)."
+            exit 0
+          fi
+      - name: Merge PR into main
+        if: env.GH_TOKEN != ''
+        run: gh pr view dev --json number >/dev/null 2>&1 && gh pr merge dev --merge || echo "No PR to merge."
