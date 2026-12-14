@@ -10,9 +10,9 @@ name: "2 - Dev checks"
 
 on:
   push:
-    branches: [dev]
+    branches: [development]
   pull_request:
-    branches: [dev, main]
+    branches: [development, main]
 
 permissions:
   contents: read
@@ -80,9 +80,9 @@ jobs:
       - name: Open PR dev -> main (if not already open)
         if: env.GH_TOKEN != ''
         run: |
-          if gh pr view dev --json number >/dev/null 2>&1; then
+          if gh pr view development --json number >/dev/null 2>&1; then
             echo "PR already open."
-          elif ! gh pr create --base main --head dev \
+          elif ! gh pr create --base main --head development \
                  --title "Auto: promote dev -> main" \
                  --body "Opened automatically after dev passed all tests."; then
             echo "::notice::Nothing to promote (dev and main are the same)."
@@ -90,4 +90,4 @@ jobs:
           fi
       - name: Merge PR into main
         if: env.GH_TOKEN != ''
-        run: gh pr view dev --json number >/dev/null 2>&1 && gh pr merge dev --merge || echo "No PR to merge."
+        run: gh pr view development --json number >/dev/null 2>&1 && gh pr merge development --merge || echo "No PR to merge."

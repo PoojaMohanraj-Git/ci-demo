@@ -38,7 +38,7 @@ jobs:
         if: env.GH_TOKEN != ''
         run: |
           gh pr view "$BRANCH" --json number >/dev/null 2>&1 \
-            || gh pr create --base dev --head "$BRANCH" \
+            || gh pr create --base development --head "$BRANCH" \
                  --title "Auto: $BRANCH -> dev" \
                  --body "Opened automatically after the gate passed."
       - name: Merge PR into dev
