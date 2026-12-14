@@ -77,17 +77,23 @@ jobs:
       - name: Skip if BOT_TOKEN is not set (manual mode)
         if: env.GH_TOKEN == ''
         run: echo "::notice::BOT_TOKEN not set. Create and merge the PR dev -> main in the browser."
-      - name: Open PR dev -> main (if not already open)
+      - name: Open PR development -> main (if not already open)
         if: env.GH_TOKEN != ''
         run: |
-          if gh pr view development --json number >/dev/null 2>&1; then
+          OPEN=$(gh pr list --head development --base main --state open --json number --jq 'length')
+          if [ "$OPEN" != "0" ]; then
             echo "PR already open."
           elif ! gh pr create --base main --head development \
-                 --title "Auto: promote dev -> main" \
-                 --body "Opened automatically after dev passed all tests."; then
-            echo "::notice::Nothing to promote (dev and main are the same)."
-            exit 0
+                 --title "Auto: promote development -> main" \
+                 --body "Opened automatically after development passed all tests."; then
+            echo "::notice::Nothing to promote (development and main are the same)."
           fi
       - name: Merge PR into main
         if: env.GH_TOKEN != ''
-        run: gh pr view development --json number >/dev/null 2>&1 && gh pr merge development --merge || echo "No PR to merge."
+        run: |
+          PR=$(gh pr list --head development --base main --state open --json number --jq '.[0].number')
+          if [ -n "$PR" ]; then
+            gh pr merge "$PR" --merge
+          else
+            echo "No open PR to merge."
+          fi

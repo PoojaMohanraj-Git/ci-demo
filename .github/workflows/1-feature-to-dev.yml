@@ -34,13 +34,19 @@ jobs:
       - name: Skip if BOT_TOKEN is not set (manual mode)
         if: env.GH_TOKEN == ''
         run: echo "::notice::BOT_TOKEN not set. Create and merge the PR to dev in the browser."
-      - name: Open PR to dev (if not already open)
+      - name: Open PR to development (if not already open)
         if: env.GH_TOKEN != ''
         run: |
-          gh pr view "$BRANCH" --json number >/dev/null 2>&1 \
-            || gh pr create --base development --head "$BRANCH" \
-                 --title "Auto: $BRANCH -> dev" \
-                 --body "Opened automatically after the gate passed."
-      - name: Merge PR into dev
+          OPEN=$(gh pr list --head "$BRANCH" --base development --state open --json number --jq 'length')
+          if [ "$OPEN" = "0" ]; then
+            gh pr create --base development --head "$BRANCH" \
+              --title "Auto: $BRANCH -> development" \
+              --body "Opened automatically after the gate passed."
+          else
+            echo "PR already open."
+          fi
+      - name: Merge PR into development
         if: env.GH_TOKEN != ''
-        run: gh pr merge "$BRANCH" --squash --delete-branch
+        run: |
+          PR=$(gh pr list --head "$BRANCH" --base development --state open --json number --jq '.[0].number')
+          gh pr merge "$PR" --squash --delete-branch
